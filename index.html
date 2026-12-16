@@ -1,0 +1,301 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>A4 Document Collage</title>
+<meta name="claude:search" content="A browser tool that places up to 10 uploaded photos of ID cards and documents onto one A4 page and exports it as a print-ready PNG or PDF. Users add images, pick a grid, adjust margins, rotate or reorder each item, then download. Useful for printing Aadhaar, smart cards and scanned paperwork on a single sheet.">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+<style>
+:root{
+  --ink:#1d2328; --ink-soft:#5b6670; --line:#cfd6db;
+  --paper:#ffffff; --bg:#eceef0; --accent:#1f6f5c; --accent-ink:#ffffff;
+  box-sizing:border-box;
+  padding-top:env(safe-area-inset-top,0px);
+  padding-bottom:env(safe-area-inset-bottom,0px);
+  color-scheme:light;
+}
+@media (prefers-color-scheme:dark){
+  :root:not([data-theme="light"]){
+    --ink:#e7eaec; --ink-soft:#9aa5ad; --line:#3a4249;
+    --paper:#1b1f23; --bg:#111417; --accent:#59c3a6; --accent-ink:#10231d;
+    color-scheme:dark;
+  }
+}
+*,*::before,*::after{box-sizing:inherit}
+body{
+  margin:0; background:var(--bg); color:var(--ink);
+  font:16px/1.5 "Inter","Segoe UI",system-ui,sans-serif;
+}
+header{padding:22px 20px 10px;max-width:1180px;margin:0 auto}
+h1{font-size:1.35rem;font-weight:650;margin:0 0 4px;letter-spacing:-.01em}
+header p{margin:0;color:var(--ink-soft);font-size:.92rem}
+main{display:grid;gap:20px;grid-template-columns:320px 1fr;max-width:1180px;margin:0 auto;padding:16px 20px 60px}
+@media(max-width:860px){main{grid-template-columns:1fr}}
+.panel{background:var(--paper);border:1px solid var(--line);border-radius:10px;padding:16px}
+.field{margin-bottom:14px}
+label{display:block;font-size:.82rem;color:var(--ink-soft);margin-bottom:5px}
+select,input[type=number]{width:100%;padding:8px 9px;border:1px solid var(--line);border-radius:6px;background:transparent;color:var(--ink);font:inherit;font-size:.9rem}
+.row{display:flex;gap:10px}
+.row>*{flex:1;min-width:0}
+button{font:inherit;cursor:pointer;border-radius:6px;border:1px solid var(--line);background:transparent;color:var(--ink);padding:9px 12px}
+button:hover{border-color:var(--accent)}
+button:focus-visible,select:focus-visible,input:focus-visible,.drop:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+button.primary{background:var(--accent);color:var(--accent-ink);border-color:var(--accent);font-weight:600}
+.drop{border:1.5px dashed var(--line);border-radius:10px;padding:26px 14px;text-align:center;color:var(--ink-soft);font-size:.9rem;cursor:pointer}
+.drop.over{border-color:var(--accent);color:var(--ink)}
+ul{list-style:none;margin:12px 0 0;padding:0;display:grid;gap:7px}
+li{display:flex;align-items:center;gap:9px;border:1px solid var(--line);border-radius:7px;padding:6px}
+li img{width:42px;height:42px;object-fit:cover;border-radius:4px;background:var(--bg)}
+li span{flex:1;min-width:0;font-size:.82rem;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+li button{padding:4px 7px;font-size:.78rem;line-height:1}
+.stage{display:flex;flex-direction:column;align-items:center;gap:14px}
+#preview{max-width:100%;height:auto;background:#fff;box-shadow:0 2px 14px rgba(0,0,0,.18);border-radius:2px}
+.actions{display:flex;gap:10px;flex-wrap:wrap;justify-content:center}
+.note{color:var(--ink-soft);font-size:.82rem;text-align:center;margin:0}
+</style>
+</head>
+<body>
+<header>
+  <h1>A4 Document Collage</h1>
+  <p>Add up to 10 photos — ID cards, smart cards, scanned paperwork — fit them on one A4 sheet, download for printing.</p>
+</header>
+
+<main>
+  <section class="panel">
+    <div class="drop" id="drop" tabindex="0" role="button">Drop images here or click to choose<br><small>JPG, PNG, WebP — max 10</small></div>
+    <input type="file" id="file" accept="image/*" multiple hidden>
+    <ul id="list"></ul>
+
+    <div style="height:18px"></div>
+
+    <div class="field">
+      <label for="layout">Grid</label>
+      <select id="layout">
+        <option value="auto">Fit automatically</option>
+        <option value="1x1">1 per page</option>
+        <option value="2x1">2 — stacked</option>
+        <option value="2x2">4 — 2 × 2</option>
+        <option value="3x2">6 — 2 × 3</option>
+        <option value="4x2">8 — 2 × 4</option>
+        <option value="5x2">10 — 2 × 5</option>
+        <option value="3x3">9 — 3 × 3</option>
+      </select>
+    </div>
+
+    <div class="row field">
+      <div>
+        <label for="margin">Page margin (mm)</label>
+        <input type="number" id="margin" value="8" min="0" max="30" step="1">
+      </div>
+      <div>
+        <label for="gap">Gap (mm)</label>
+        <input type="number" id="gap" value="4" min="0" max="20" step="1">
+      </div>
+    </div>
+
+    <div class="row field">
+      <div>
+        <label for="orient">Orientation</label>
+        <select id="orient"><option value="p">Portrait</option><option value="l">Landscape</option></select>
+      </div>
+      <div>
+        <label for="fit">Image fit</label>
+        <select id="fit"><option value="contain">Whole image</option><option value="cover">Fill cell</option></select>
+      </div>
+    </div>
+
+    <div class="row field">
+      <div>
+        <label for="dpi">Print quality</label>
+        <select id="dpi"><option value="300">300 DPI</option><option value="150">150 DPI</option><option value="600">600 DPI</option></select>
+      </div>
+      <div>
+        <label for="bg">Background</label>
+        <select id="bg"><option value="#ffffff">White</option><option value="transparent">Transparent (PNG)</option></select>
+      </div>
+    </div>
+
+    <label style="display:flex;align-items:center;gap:8px;margin-bottom:0">
+      <input type="checkbox" id="border" style="width:auto;margin:0"> Draw a thin cut line around each image
+    </label>
+  </section>
+
+  <section class="stage">
+    <canvas id="preview" width="595" height="842" aria-label="A4 page preview"></canvas>
+    <div class="actions">
+      <button class="primary" id="pdf">Download PDF</button>
+      <button id="png">Download PNG</button>
+      <button id="print">Print</button>
+      <button id="clear">Clear all</button>
+    </div>
+    <p class="note" id="status">No images yet.</p>
+  </section>
+</main>
+
+<script>
+const MM = { w: 210, h: 297 };
+const items = [];
+const $ = id => document.getElementById(id);
+const canvas = $('preview'), ctx = canvas.getContext('2d');
+
+/* ---------- file intake ---------- */
+$('drop').onclick = () => $('file').click();
+$('drop').onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); $('file').click(); } };
+$('file').onchange = e => addFiles(e.target.files);
+['dragenter','dragover'].forEach(t => $('drop').addEventListener(t, e => { e.preventDefault(); $('drop').classList.add('over'); }));
+['dragleave','drop'].forEach(t => $('drop').addEventListener(t, e => { e.preventDefault(); $('drop').classList.remove('over'); }));
+$('drop').addEventListener('drop', e => addFiles(e.dataTransfer.files));
+
+function addFiles(fileList) {
+  const files = [...fileList].filter(f => f.type.startsWith('image/'));
+  const room = 10 - items.length;
+  if (room <= 0) { say('Page is full — 10 images maximum.'); return; }
+  files.slice(0, room).forEach(f => {
+    const img = new Image();
+    img.onload = () => { items.push({ img, name: f.name, rot: 0 }); renderList(); draw(); };
+    img.onerror = () => say('Could not read ' + f.name + '.');
+    img.src = URL.createObjectURL(f);
+  });
+  if (files.length > room) say('Only the first ' + room + ' image(s) were added — the page holds 10.');
+  $('file').value = '';
+}
+
+function renderList() {
+  const ul = $('list'); ul.innerHTML = '';
+  items.forEach((it, i) => {
+    const li = document.createElement('li');
+    const t = document.createElement('img'); t.src = it.img.src; t.alt = '';
+    const n = document.createElement('span'); n.textContent = it.name;
+    li.append(t, n);
+    btn(li, '↑', 'Move up', () => move(i, -1));
+    btn(li, '↓', 'Move down', () => move(i, 1));
+    btn(li, '⟳', 'Rotate 90°', () => { it.rot = (it.rot + 90) % 360; draw(); });
+    btn(li, '✕', 'Remove', () => { items.splice(i, 1); renderList(); draw(); });
+    ul.append(li);
+  });
+}
+function btn(parent, label, title, fn) {
+  const b = document.createElement('button');
+  b.textContent = label; b.title = title; b.setAttribute('aria-label', title); b.onclick = fn;
+  parent.append(b);
+}
+function move(i, d) {
+  const j = i + d; if (j < 0 || j >= items.length) return;
+  [items[i], items[j]] = [items[j], items[i]]; renderList(); draw();
+}
+
+/* ---------- layout ---------- */
+function grid(n) {
+  const v = $('layout').value;
+  if (v !== 'auto') { const [rows, cols] = v.split('x').map(Number); return { rows, cols }; }
+  if (n <= 1) return { rows: 1, cols: 1 };
+  if (n === 2) return { rows: 2, cols: 1 };
+  if (n <= 4) return { rows: 2, cols: 2 };
+  if (n <= 6) return { rows: 3, cols: 2 };
+  if (n <= 9) return { rows: 3, cols: 3 };
+  return { rows: 5, cols: 2 };
+}
+
+function draw(target, scale) {
+  const c = target || canvas, g = c.getContext('2d');
+  const land = $('orient').value === 'l';
+  const pw = land ? MM.h : MM.w, ph = land ? MM.w : MM.h;
+  const s = scale || c.width / pw;
+  if (!target) { c.width = Math.round(pw * s); c.height = Math.round(ph * s); }
+
+  g.clearRect(0, 0, c.width, c.height);
+  const bg = $('bg').value;
+  if (bg !== 'transparent') { g.fillStyle = bg; g.fillRect(0, 0, c.width, c.height); }
+
+  if (!items.length) {
+    g.fillStyle = '#9aa5ad'; g.font = (14 * s / 2.2) + 'px sans-serif'; g.textAlign = 'center';
+    g.fillText('A4 page preview', c.width / 2, c.height / 2);
+    say('No images yet.'); return;
+  }
+
+  const m = +$('margin').value * s, gap = +$('gap').value * s;
+  const { rows, cols } = grid(items.length);
+  const cw = (c.width - 2 * m - gap * (cols - 1)) / cols;
+  const ch = (c.height - 2 * m - gap * (rows - 1)) / rows;
+  const fit = $('fit').value, line = $('border').checked;
+
+  items.slice(0, rows * cols).forEach((it, i) => {
+    const x = m + (i % cols) * (cw + gap), y = m + Math.floor(i / cols) * (ch + gap);
+    g.save();
+    g.beginPath(); g.rect(x, y, cw, ch); g.clip();
+    const swap = it.rot % 180 !== 0;
+    const iw = swap ? it.img.height : it.img.width;
+    const ih = swap ? it.img.width : it.img.height;
+    const k = fit === 'cover' ? Math.max(cw / iw, ch / ih) : Math.min(cw / iw, ch / ih);
+    const w = iw * k, h = ih * k;
+    g.translate(x + cw / 2, y + ch / 2);
+    g.rotate(it.rot * Math.PI / 180);
+    g.drawImage(it.img, -(swap ? h : w) / 2, -(swap ? w : h) / 2, swap ? h : w, swap ? w : h);
+    g.restore();
+    if (line) {
+      g.strokeStyle = '#b9c1c7'; g.lineWidth = Math.max(1, s * 0.2);
+      g.strokeRect(x + .5, y + .5, cw - 1, ch - 1);
+    }
+  });
+
+  const extra = items.length - rows * cols;
+  say(extra > 0
+    ? items.length + ' images — ' + (rows * cols) + ' fit this grid, ' + extra + ' not shown. Pick a larger grid.'
+    : items.length + ' image' + (items.length > 1 ? 's' : '') + ' on one ' + (land ? 'landscape' : 'portrait') + ' A4 sheet.');
+}
+
+function say(t) { $('status').textContent = t; }
+
+/* ---------- export ---------- */
+function renderFull() {
+  const dpi = +$('dpi').value, s = dpi / 25.4;
+  const land = $('orient').value === 'l';
+  const out = document.createElement('canvas');
+  out.width = Math.round((land ? MM.h : MM.w) * s);
+  out.height = Math.round((land ? MM.w : MM.h) * s);
+  draw(out, s);
+  return out;
+}
+
+$('png').onclick = () => {
+  if (!items.length) return say('Add at least one image first.');
+  const a = document.createElement('a');
+  a.download = 'collage-a4.png';
+  a.href = renderFull().toDataURL('image/png');
+  a.click();
+};
+
+$('pdf').onclick = () => {
+  if (!items.length) return say('Add at least one image first.');
+  const land = $('orient').value === 'l';
+  const out = renderFull();
+  const flat = document.createElement('canvas');
+  flat.width = out.width; flat.height = out.height;
+  const fg = flat.getContext('2d');
+  fg.fillStyle = '#ffffff'; fg.fillRect(0, 0, flat.width, flat.height);
+  fg.drawImage(out, 0, 0);
+  const pdf = new window.jspdf.jsPDF({ orientation: land ? 'l' : 'p', unit: 'mm', format: 'a4' });
+  pdf.addImage(flat.toDataURL('image/jpeg', 0.95), 'JPEG', 0, 0, land ? MM.h : MM.w, land ? MM.w : MM.h);
+  pdf.save('collage-a4.pdf');
+};
+
+$('print').onclick = () => {
+  if (!items.length) return say('Add at least one image first.');
+  const w = window.open('', '_blank');
+  if (!w) return say('Allow pop-ups to use printing, or download the PDF instead.');
+  w.document.write('<title>Print A4</title><style>@page{size:A4 ' +
+    ($('orient').value === 'l' ? 'landscape' : 'portrait') +
+    ';margin:0}body{margin:0}img{width:100%;height:100%;display:block}</style><img src="' +
+    renderFull().toDataURL('image/png') + '" onload="print()">');
+  w.document.close();
+};
+
+$('clear').onclick = () => { items.length = 0; renderList(); draw(); };
+
+['layout','margin','gap','orient','fit','bg','border'].forEach(id => $(id).addEventListener('change', () => draw()));
+window.addEventListener('resize', () => draw());
+draw();
+</script>
+</body>
+</html>
