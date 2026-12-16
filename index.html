@@ -4,8 +4,9 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>A4 Document Collage</title>
-<meta name="claude:search" content="A colorful browser tool that arranges up to 10 uploaded photos of ID cards, screenshots and documents on one A4 sheet and exports it as a print-ready PNG or PDF. Each image appears as a card with rotate, reorder and delete buttons; users pick a grid, set margins, then download or print. Useful for printing Aadhaar, smart cards and scanned paperwork together.">
+<meta name="claude:search" content="A colorful browser tool that arranges uploaded photos and PDF pages onto A4 sheets and exports a print-ready PNG or PDF. Accepts images and multi-page PDFs, offers an all-on-one-page mode and a front/back duplex mode that puts four items on the front sheet and the rest on the back. Users rotate, reorder and delete items, set grid, margin and DPI, then download or print.">
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
 <style>
 :root{
   --ink:#16202a; --soft:#5d6b78; --line:#d8e0e8;
@@ -31,11 +32,8 @@
 *,*::before,*::after{box-sizing:inherit}
 body{margin:0;background:var(--bg);color:var(--ink);overflow-x:hidden;
   font:16px/1.5 "Inter","Segoe UI",system-ui,sans-serif}
-body::before{
-  content:"";position:fixed;inset:0 0 auto;height:260px;z-index:-1;
-  background:linear-gradient(130deg,var(--teal) 0%,var(--indigo) 55%,var(--violet) 100%);
-  opacity:.14;filter:blur(2px);
-}
+body::before{content:"";position:fixed;inset:0 0 auto;height:260px;z-index:-1;
+  background:linear-gradient(130deg,var(--teal),var(--indigo) 55%,var(--violet));opacity:.14;filter:blur(2px)}
 
 header{max-width:1180px;margin:0 auto;padding:28px 20px 8px}
 h1{margin:0 0 5px;font-size:1.5rem;font-weight:700;letter-spacing:-.02em;
@@ -57,16 +55,16 @@ main{display:grid;gap:22px;grid-template-columns:350px minmax(0,1fr);max-width:1
 .field{margin-bottom:14px}
 label{display:block;font-size:.82rem;color:var(--soft);margin-bottom:5px}
 select,input[type=number]{width:100%;padding:9px 10px;border:1px solid var(--line);border-radius:8px;
-  background:transparent;color:var(--ink);font:inherit;font-size:.9rem;
-  transition:border-color .18s,box-shadow .18s}
+  background:transparent;color:var(--ink);font:inherit;font-size:.9rem;transition:border-color .18s,box-shadow .18s}
 select:hover,input[type=number]:hover{border-color:var(--teal)}
 select:focus,input[type=number]:focus{outline:none;border-color:var(--teal);
   box-shadow:0 0 0 3px color-mix(in srgb,var(--teal) 25%,transparent)}
 .row{display:flex;gap:10px}
 .row>*{flex:1;min-width:0}
+.hint{font-size:.76rem;color:var(--soft);margin:5px 0 0}
 
-button{font:inherit;cursor:pointer;border-radius:8px;border:1px solid var(--line);
-  background:transparent;color:var(--ink);padding:9px 13px;position:relative;overflow:hidden;
+button{font:inherit;cursor:pointer;border-radius:8px;border:1px solid var(--line);background:transparent;
+  color:var(--ink);padding:9px 13px;position:relative;overflow:hidden;
   transition:border-color .18s,color .18s,background .18s,transform .12s,box-shadow .18s}
 button:active{transform:scale(.94)}
 button::after{content:"";position:absolute;inset:0;border-radius:inherit;
@@ -81,9 +79,8 @@ button:focus-visible,.drop:focus-visible{outline:2px solid var(--indigo);outline
 .ghost-violet:hover{border-color:var(--violet);color:var(--violet);background:color-mix(in srgb,var(--violet) 9%,transparent)}
 .ghost-rose:hover{border-color:var(--rose);color:var(--rose);background:color-mix(in srgb,var(--rose) 9%,transparent)}
 
-.drop{border:1.6px dashed var(--line);border-radius:12px;padding:26px 14px;text-align:center;
-  color:var(--soft);font-size:.9rem;cursor:pointer;
-  transition:border-color .2s,background .2s,color .2s,transform .2s}
+.drop{border:1.6px dashed var(--line);border-radius:12px;padding:26px 14px;text-align:center;color:var(--soft);
+  font-size:.9rem;cursor:pointer;transition:border-color .2s,background .2s,color .2s,transform .2s}
 .drop:hover{border-color:var(--teal);color:var(--ink);background:color-mix(in srgb,var(--teal) 7%,transparent)}
 .drop.over{border-color:var(--teal);color:var(--ink);transform:scale(1.015);
   background:color-mix(in srgb,var(--teal) 12%,transparent);animation:pulse 1.1s ease-in-out infinite}
@@ -91,23 +88,25 @@ button:focus-visible,.drop:focus-visible{outline:2px solid var(--indigo);outline
 .drop .arrow{display:block;font-size:1.55rem;line-height:1;margin-bottom:6px;color:var(--teal);transition:transform .25s}
 .drop.over .arrow{transform:translateY(5px)}
 
-/* ---- image cards: name on its own line, buttons always visible ---- */
+.bar{height:4px;border-radius:3px;background:var(--line);overflow:hidden;margin-top:10px;display:none}
+.bar.on{display:block}
+.bar i{display:block;height:100%;width:40%;border-radius:3px;
+  background:linear-gradient(90deg,var(--teal),var(--indigo));animation:slide 1s linear infinite}
+@keyframes slide{from{transform:translateX(-100%)}to{transform:translateX(300%)}}
+
 ul{list-style:none;margin:13px 0 0;padding:0;display:grid;gap:8px}
-li{display:grid;grid-template-columns:44px minmax(0,1fr);grid-template-rows:auto auto;
-  column-gap:10px;row-gap:6px;align-items:center;
-  border:1px solid var(--line);border-left:4px solid var(--c,var(--teal));
-  border-radius:10px;padding:8px;background:var(--paper);overflow:hidden;
+li{display:grid;grid-template-columns:44px minmax(0,1fr);grid-template-rows:auto auto;column-gap:10px;row-gap:6px;
+  align-items:center;border:1px solid var(--line);border-left:4px solid var(--c,var(--teal));border-radius:10px;
+  padding:8px;background:var(--paper);overflow:hidden;
   transition:border-color .18s,transform .18s,box-shadow .18s;
   animation:slideIn .32s cubic-bezier(.2,.8,.3,1) both}
 li:hover{transform:translateX(3px);box-shadow:0 4px 14px color-mix(in srgb,var(--c) 22%,transparent)}
 li.leaving{animation:slideOut .22s ease forwards}
 @keyframes slideIn{from{opacity:0;transform:translateY(-10px) scale(.97)}to{opacity:1;transform:none}}
 @keyframes slideOut{to{opacity:0;transform:translateX(26px) scale(.9);height:0;padding:0;margin:0;border-width:0}}
-li .thumb{grid-row:1/3;width:44px;height:44px;object-fit:cover;border-radius:7px;background:var(--bg);
-  transition:transform .3s}
+li .thumb{grid-row:1/3;width:44px;height:44px;object-fit:cover;border-radius:7px;background:var(--bg);transition:transform .3s}
 li .thumb.spin{transform:rotate(90deg)}
-li .nm{min-width:0;font-size:.8rem;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
-  direction:rtl;text-align:left}
+li .nm{min-width:0;font-size:.8rem;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;direction:rtl;text-align:left}
 li .acts{display:flex;gap:5px;flex-wrap:nowrap}
 li .acts button{flex:0 0 auto;padding:4px 9px;font-size:.82rem;line-height:1.2;border-radius:6px}
 .b-up:hover,.b-dn:hover{border-color:var(--indigo);color:var(--indigo)}
@@ -115,8 +114,13 @@ li .acts button{flex:0 0 auto;padding:4px 9px;font-size:.82rem;line-height:1.2;b
 .b-del{border-color:color-mix(in srgb,var(--rose) 45%,var(--line));color:var(--rose)}
 .b-del:hover{background:var(--rose);color:#fff;border-color:var(--rose)}
 .idx{font-size:.72rem;color:var(--c);font-weight:700;margin-right:6px}
+.side{font-size:.66rem;font-weight:700;letter-spacing:.04em;text-transform:uppercase;
+  color:#fff;background:var(--c);border-radius:4px;padding:1px 5px;margin-right:6px}
 
-.stage{display:flex;flex-direction:column;align-items:center;gap:15px;min-width:0}
+.stage{display:flex;flex-direction:column;align-items:center;gap:14px;min-width:0}
+.tabs{display:flex;gap:6px;background:var(--paper);border:1px solid var(--line);border-radius:10px;padding:4px}
+.tabs button{border:none;padding:6px 16px;font-size:.86rem;border-radius:7px;color:var(--soft)}
+.tabs button.on{background:linear-gradient(120deg,var(--teal),var(--indigo));color:#fff;font-weight:600}
 .sheet{position:relative;border-radius:4px;padding:6px;
   background:linear-gradient(135deg,var(--teal),var(--indigo),var(--violet));
   background-size:200% 200%;animation:shift 12s ease infinite;box-shadow:var(--shadow);max-width:100%}
@@ -142,19 +146,38 @@ li .acts button{flex:0 0 auto;padding:4px 9px;font-size:.82rem;line-height:1.2;b
 <body>
 <header>
   <h1>A4 Document Collage</h1>
-  <p>Add up to 10 photos — ID cards, smart cards, screenshots, scanned paperwork — fit them on one A4 sheet and print.</p>
+  <p>Add images <strong>or PDFs</strong> — ID cards, smart cards, screenshots, scanned paperwork — onto A4 sheets and print.</p>
 </header>
 
 <main>
   <section class="panel reveal">
     <div class="drop" id="drop" tabindex="0" role="button">
       <span class="arrow" aria-hidden="true">↓</span>
-      Drop images here or click to choose<br><small>JPG, PNG, WebP — max 10</small>
+      Drop images or PDFs here, or click to choose<br><small>JPG, PNG, WebP, PDF — up to 20 items</small>
     </div>
-    <input type="file" id="file" accept="image/*" multiple hidden>
+    <input type="file" id="file" accept="image/*,application/pdf" multiple hidden>
+    <div class="bar" id="bar"><i></i></div>
     <ul id="list"></ul>
 
     <div style="height:18px"></div>
+
+    <div class="field">
+      <label for="mode">Page mode</label>
+      <select id="mode">
+        <option value="single">All items on one A4 page</option>
+        <option value="duplex">Front + back — 4 on front, rest on back</option>
+      </select>
+      <p class="hint" id="modeHint">Everything is packed onto a single sheet.</p>
+    </div>
+
+    <div class="field" id="frontWrap" style="display:none">
+      <label for="frontMax">Items on the front page</label>
+      <select id="frontMax">
+        <option value="1">1</option><option value="2">2</option>
+        <option value="4" selected>4 (2 × 2)</option>
+        <option value="6">6 (2 × 3)</option><option value="9">9 (3 × 3)</option>
+      </select>
+    </div>
 
     <div class="field">
       <label for="layout">Grid</label>
@@ -195,6 +218,7 @@ li .acts button{flex:0 0 auto;padding:4px 9px;font-size:.82rem;line-height:1.2;b
   </section>
 
   <section class="stage reveal">
+    <div class="tabs" id="tabs" style="display:none"></div>
     <div class="sheet" id="sheet"><canvas id="preview" width="595" height="842" aria-label="A4 page preview"></canvas></div>
     <div class="actions">
       <button class="primary" id="pdf">Download PDF</button>
@@ -202,23 +226,25 @@ li .acts button{flex:0 0 auto;padding:4px 9px;font-size:.82rem;line-height:1.2;b
       <button class="ghost-violet" id="print">Print</button>
       <button class="ghost-rose" id="clear">Clear all</button>
     </div>
-    <p class="note" id="status">No images yet.</p>
+    <p class="note" id="status">No items yet.</p>
   </section>
 </main>
 
 <script>
-const MM={w:210,h:297};
+const MM={w:210,h:297}, MAXITEMS=20;
 const COLORS=['#0e8f7a','#4e5bd8','#e8921b','#8b5cf6','#e2514e','#0ea5e9','#16a34a','#d946ef','#f97316','#0891b2'];
 const items=[];
+let page=0;
 const $=id=>document.getElementById(id);
 const canvas=$('preview');
+pdfjsLib.GlobalWorkerOptions.workerSrc='https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
 
 document.addEventListener('click',e=>{
   const b=e.target.closest('button'); if(!b) return;
   b.classList.remove('ripple'); void b.offsetWidth; b.classList.add('ripple');
 });
 
-/* ---------- intake ---------- */
+/* ---------- intake (images + PDF) ---------- */
 $('drop').onclick=()=>$('file').click();
 $('drop').onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();$('file').click();}};
 $('file').onchange=e=>addFiles(e.target.files);
@@ -226,33 +252,67 @@ $('file').onchange=e=>addFiles(e.target.files);
 ['dragleave','drop'].forEach(t=>$('drop').addEventListener(t,e=>{e.preventDefault();$('drop').classList.remove('over');}));
 $('drop').addEventListener('drop',e=>addFiles(e.dataTransfer.files));
 
-function addFiles(fileList){
-  const files=[...fileList].filter(f=>f.type.startsWith('image/'));
-  const room=10-items.length;
-  if(room<=0){say('Page is full — 10 images maximum. Remove one to add another.');return;}
-  files.slice(0,room).forEach(f=>{
-    const img=new Image();
-    img.onload=()=>{items.push({img,name:f.name,rot:0});renderList();draw();flash('shine');};
-    img.onerror=()=>say('Could not read '+f.name+'.');
-    img.src=URL.createObjectURL(f);
-  });
-  if(files.length>room) say('Only the first '+room+' image(s) were added — the page holds 10.');
+async function addFiles(fileList){
+  const files=[...fileList].filter(f=>f.type.startsWith('image/')||f.type==='application/pdf');
+  if(!files.length) return say('Only images and PDF files are supported.');
+  $('bar').classList.add('on');
+  try{
+    for(const f of files){
+      if(items.length>=MAXITEMS){say('Limit reached — '+MAXITEMS+' items maximum.');break;}
+      if(f.type==='application/pdf') await addPdf(f);
+      else await addImage(f);
+    }
+  }catch(err){ say('Could not read a file: '+err.message); }
+  $('bar').classList.remove('on');
   $('file').value='';
+  renderList(); draw(); flash('shine');
 }
 
+function addImage(f){
+  return new Promise(res=>{
+    const img=new Image();
+    img.onload=()=>{items.push({img,name:f.name,rot:0});res();};
+    img.onerror=()=>{say('Could not read '+f.name+'.');res();};
+    img.src=URL.createObjectURL(f);
+  });
+}
+
+async function addPdf(f){
+  say('Reading ' + f.name + '…');
+  const buf=await f.arrayBuffer();
+  const doc=await pdfjsLib.getDocument({data:buf}).promise;
+  for(let p=1;p<=doc.numPages;p++){
+    if(items.length>=MAXITEMS){say('Limit reached — '+MAXITEMS+' items maximum.');return;}
+    const pg=await doc.getPage(p);
+    const vp=pg.getViewport({scale:2.2});           // ~220 DPI render
+    const c=document.createElement('canvas');
+    c.width=Math.round(vp.width); c.height=Math.round(vp.height);
+    await pg.render({canvasContext:c.getContext('2d'),viewport:vp}).promise;
+    const img=new Image();
+    await new Promise(r=>{img.onload=r;img.src=c.toDataURL('image/png');});
+    items.push({img,name:f.name.replace(/\.pdf$/i,'')+' — page '+p,rot:0});
+  }
+  say(doc.numPages+' page(s) imported from '+f.name+'.');
+}
+
+/* ---------- item list ---------- */
 function renderList(){
   const ul=$('list'); ul.innerHTML='';
+  const duplex=$('mode').value==='duplex', fmax=+$('frontMax').value;
   items.forEach((it,i)=>{
     const li=document.createElement('li');
     li.style.setProperty('--c',COLORS[i%COLORS.length]);
     li.style.animationDelay=(i*0.035)+'s';
 
-    const t=document.createElement('img');
-    t.className='thumb'; t.src=it.img.src; t.alt='';
-
+    const t=document.createElement('img'); t.className='thumb'; t.src=it.img.src; t.alt='';
     const nm=document.createElement('div'); nm.className='nm'; nm.title=it.name;
     const idx=document.createElement('span'); idx.className='idx'; idx.textContent=(i+1);
-    nm.append(idx,document.createTextNode(it.name));
+    nm.append(idx);
+    if(duplex){
+      const s=document.createElement('span'); s.className='side';
+      s.textContent=i<fmax?'Front':'Back'; nm.append(s);
+    }
+    nm.append(document.createTextNode(it.name));
 
     const acts=document.createElement('div'); acts.className='acts';
     btn(acts,'↑','Move up','b-up',()=>move(i,-1));
@@ -261,13 +321,12 @@ function renderList(){
       it.rot=(it.rot+90)%360; t.classList.add('spin');
       setTimeout(()=>t.classList.remove('spin'),300); draw();
     });
-    btn(acts,'✕ Delete','Remove this image','b-del',()=>{
+    btn(acts,'✕ Delete','Remove this item','b-del',()=>{
       li.classList.add('leaving');
-      setTimeout(()=>{items.splice(i,1);renderList();draw();say('Image removed.');},200);
+      setTimeout(()=>{items.splice(i,1);renderList();draw();say('Item removed.');},200);
     });
 
-    li.append(t,nm,acts);
-    ul.append(li);
+    li.append(t,nm,acts); ul.append(li);
   });
 }
 function btn(p,label,title,cls,fn){
@@ -279,61 +338,90 @@ function move(i,d){
   [items[i],items[j]]=[items[j],items[i]]; renderList(); draw();
 }
 
-/* ---------- layout ---------- */
-function grid(n){
+/* ---------- pages ---------- */
+function pages(){
+  if($('mode').value!=='duplex' || items.length===0) return [items.slice()];
+  const f=+$('frontMax').value;
+  const front=items.slice(0,f), back=items.slice(f);
+  return back.length ? [front,back] : [front];
+}
+
+function grid(n,isFront){
   const v=$('layout').value;
-  if(v!=='auto'){const[rows,cols]=v.split('x').map(Number);return{rows,cols};}
+  if(v!=='auto'){const[rows,cols]=v.split('x').map(Number);
+    if(rows*cols>=n) return{rows,cols};}
   if(n<=1) return{rows:1,cols:1};
   if(n===2) return{rows:2,cols:1};
   if(n<=4) return{rows:2,cols:2};
   if(n<=6) return{rows:3,cols:2};
   if(n<=9) return{rows:3,cols:3};
-  return{rows:5,cols:2};
+  if(n<=10) return{rows:5,cols:2};
+  if(n<=12) return{rows:4,cols:3};
+  if(n<=16) return{rows:4,cols:4};
+  return{rows:5,cols:4};
 }
 
-function draw(target,scale){
-  const c=target||canvas,g=c.getContext('2d');
-  const land=$('orient').value==='l';
-  const pw=land?MM.h:MM.w, ph=land?MM.w:MM.h;
-  const s=scale||c.width/pw;
-  if(!target){c.width=Math.round(pw*s);c.height=Math.round(ph*s);}
-
+function drawPage(list,c,s,isFront){
+  const g=c.getContext('2d');
   g.clearRect(0,0,c.width,c.height);
   const bg=$('bg').value;
   if(bg!=='transparent'){g.fillStyle=bg;g.fillRect(0,0,c.width,c.height);}
-
-  if(!items.length){
+  if(!list.length){
     g.fillStyle='#9aa5ad';g.font=(c.width/40)+'px sans-serif';g.textAlign='center';
-    g.fillText('A4 page preview',c.width/2,c.height/2);
-    say('No images yet.');return;
+    g.fillText('A4 page preview',c.width/2,c.height/2);return;
   }
-
   const m=+$('margin').value*s, gap=+$('gap').value*s;
-  const{rows,cols}=grid(items.length);
+  const{rows,cols}=grid(list.length,isFront);
   const cw=(c.width-2*m-gap*(cols-1))/cols;
   const ch=(c.height-2*m-gap*(rows-1))/rows;
   const fit=$('fit').value, line=$('border').checked;
 
-  items.slice(0,rows*cols).forEach((it,i)=>{
+  list.slice(0,rows*cols).forEach((it,i)=>{
     const x=m+(i%cols)*(cw+gap), y=m+Math.floor(i/cols)*(ch+gap);
-    g.save();
-    g.beginPath();g.rect(x,y,cw,ch);g.clip();
+    g.save(); g.beginPath(); g.rect(x,y,cw,ch); g.clip();
     const swap=it.rot%180!==0;
-    const iw=swap?it.img.height:it.img.width;
-    const ih=swap?it.img.width:it.img.height;
+    const iw=swap?it.img.height:it.img.width, ih=swap?it.img.width:it.img.height;
     const k=fit==='cover'?Math.max(cw/iw,ch/ih):Math.min(cw/iw,ch/ih);
     const w=iw*k,h=ih*k;
-    g.translate(x+cw/2,y+ch/2);
-    g.rotate(it.rot*Math.PI/180);
+    g.translate(x+cw/2,y+ch/2); g.rotate(it.rot*Math.PI/180);
     g.drawImage(it.img,-(swap?h:w)/2,-(swap?w:h)/2,swap?h:w,swap?w:h);
     g.restore();
     if(line){g.strokeStyle='#b9c1c7';g.lineWidth=Math.max(1,s*0.2);g.strokeRect(x+.5,y+.5,cw-1,ch-1);}
   });
+}
 
-  const extra=items.length-rows*cols;
-  say(extra>0
-    ? items.length+' images — '+(rows*cols)+' fit this grid, '+extra+' not shown. Pick a larger grid.'
-    : items.length+' image'+(items.length>1?'s':'')+' on one '+(land?'landscape':'portrait')+' A4 sheet.');
+function draw(){
+  const ps=pages();
+  if(page>=ps.length) page=0;
+  const land=$('orient').value==='l';
+  const pw=land?MM.h:MM.w, ph=land?MM.w:MM.h;
+  const s=canvas.width/pw || 2.83;
+  canvas.width=Math.round(pw*2.83); canvas.height=Math.round(ph*2.83);
+  drawPage(ps[page]||[],canvas,2.83,page===0);
+  renderTabs(ps);
+
+  if(!items.length){say('No items yet.');return;}
+  if(ps.length>1){
+    say('Front sheet: '+ps[0].length+' • Back sheet: '+ps[1].length+' — print double-sided (flip on short edge).');
+  }else{
+    const{rows,cols}=grid(items.length,true);
+    const extra=items.length-rows*cols;
+    say(extra>0
+      ? items.length+' items — '+(rows*cols)+' fit this grid, '+extra+' not shown. Pick a bigger grid or use front + back.'
+      : items.length+' item'+(items.length>1?'s':'')+' on one '+(land?'landscape':'portrait')+' A4 sheet.');
+  }
+}
+
+function renderTabs(ps){
+  const t=$('tabs');
+  if(ps.length<2){t.style.display='none';t.innerHTML='';return;}
+  t.style.display='flex'; t.innerHTML='';
+  ['Front page','Back page'].forEach((label,i)=>{
+    const b=document.createElement('button');
+    b.textContent=label; if(i===page) b.classList.add('on');
+    b.onclick=()=>{page=i;draw();flash('flip');};
+    t.append(b);
+  });
 }
 
 function say(t){
@@ -346,48 +434,56 @@ function flash(cls){
 }
 
 /* ---------- export ---------- */
-function renderFull(){
-  const dpi=+$('dpi').value, s=dpi/25.4;
-  const land=$('orient').value==='l';
+function renderFull(list,isFront){
+  const dpi=+$('dpi').value, s=dpi/25.4, land=$('orient').value==='l';
   const out=document.createElement('canvas');
   out.width=Math.round((land?MM.h:MM.w)*s);
   out.height=Math.round((land?MM.w:MM.h)*s);
-  draw(out,s);
+  drawPage(list,out,s,isFront);
   return out;
 }
 
 $('png').onclick=()=>{
-  if(!items.length) return say('Add at least one image first.');
+  if(!items.length) return say('Add at least one item first.');
   flash('shine');
-  const a=document.createElement('a');
-  a.download='collage-a4.png'; a.href=renderFull().toDataURL('image/png'); a.click();
-  say('PNG saved at '+$('dpi').value+' DPI.');
+  const ps=pages();
+  ps.forEach((list,i)=>{
+    const a=document.createElement('a');
+    a.download=ps.length>1?('collage-a4-'+(i?'back':'front')+'.png'):'collage-a4.png';
+    a.href=renderFull(list,i===0).toDataURL('image/png');
+    setTimeout(()=>a.click(),i*350);
+  });
+  say(ps.length>1?'Two PNGs saved (front + back) at '+$('dpi').value+' DPI.':'PNG saved at '+$('dpi').value+' DPI.');
 };
 
 $('pdf').onclick=()=>{
-  if(!items.length) return say('Add at least one image first.');
+  if(!items.length) return say('Add at least one item first.');
   flash('shine');
   const land=$('orient').value==='l';
-  const out=renderFull();
-  const flat=document.createElement('canvas');
-  flat.width=out.width;flat.height=out.height;
-  const fg=flat.getContext('2d');
-  fg.fillStyle='#ffffff';fg.fillRect(0,0,flat.width,flat.height);
-  fg.drawImage(out,0,0);
+  const W=land?MM.h:MM.w, H=land?MM.w:MM.h;
   const pdf=new window.jspdf.jsPDF({orientation:land?'l':'p',unit:'mm',format:'a4'});
-  pdf.addImage(flat.toDataURL('image/jpeg',0.95),'JPEG',0,0,land?MM.h:MM.w,land?MM.w:MM.h);
+  pages().forEach((list,i)=>{
+    const out=renderFull(list,i===0);
+    const flat=document.createElement('canvas');
+    flat.width=out.width; flat.height=out.height;
+    const fg=flat.getContext('2d');
+    fg.fillStyle='#ffffff'; fg.fillRect(0,0,flat.width,flat.height); fg.drawImage(out,0,0);
+    if(i) pdf.addPage('a4',land?'l':'p');
+    pdf.addImage(flat.toDataURL('image/jpeg',0.95),'JPEG',0,0,W,H);
+  });
   pdf.save('collage-a4.pdf');
-  say('PDF saved — 210 × 297 mm.');
+  say(pages().length>1?'2-page PDF saved — print double-sided.':'PDF saved — 210 × 297 mm.');
 };
 
 $('print').onclick=()=>{
-  if(!items.length) return say('Add at least one image first.');
+  if(!items.length) return say('Add at least one item first.');
   const w=window.open('','_blank');
-  if(!w) return say('Allow pop-ups to use printing, or download the PDF instead.');
+  if(!w) return say('Allow pop-ups to print, or download the PDF instead.');
+  const imgs=pages().map((list,i)=>'<img src="'+renderFull(list,i===0).toDataURL('image/png')+'">').join('');
   w.document.write('<title>Print A4</title><style>@page{size:A4 '+
-    ($('orient').value==='l'?'landscape':'portrait')+
-    ';margin:0}body{margin:0}img{width:100%;height:100%;display:block}</style><img src="'+
-    renderFull().toDataURL('image/png')+'" onload="print()">');
+    ($('orient').value==='l'?'landscape':'portrait')+';margin:0}body{margin:0}'+
+    'img{width:100%;height:100vh;display:block;object-fit:contain;page-break-after:always}</style>'+
+    imgs+'<script>onload=()=>print()<\/script>');
   w.document.close();
 };
 
@@ -395,9 +491,18 @@ $('clear').onclick=()=>{
   if(!items.length) return;
   const lis=[...$('list').children];
   lis.forEach((li,i)=>{li.style.animationDelay=(i*0.03)+'s';li.classList.add('leaving');});
-  setTimeout(()=>{items.length=0;renderList();draw();say('All images cleared.');},220+lis.length*30);
+  setTimeout(()=>{items.length=0;page=0;renderList();draw();say('All items cleared.');},220+lis.length*30);
 };
 
+$('mode').addEventListener('change',()=>{
+  const d=$('mode').value==='duplex';
+  $('frontWrap').style.display=d?'block':'none';
+  $('modeHint').textContent=d
+    ? 'Front sheet holds the first few items; everything after goes on the back sheet.'
+    : 'Everything is packed onto a single sheet.';
+  page=0; renderList(); draw(); flash('flip');
+});
+$('frontMax').addEventListener('change',()=>{page=0;renderList();draw();flash('flip');});
 ['layout','margin','gap','orient','fit','bg','border'].forEach(id=>
   $(id).addEventListener('change',()=>{draw();if(id==='orient'||id==='layout')flash('flip');}));
 window.addEventListener('resize',()=>draw());
